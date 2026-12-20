@@ -174,21 +174,26 @@ def check(t, d, st, now):
         log(f"{label}: already departed, finished")
         return
     cs = data.get("chartStatus", {})
-    if not cs.get("isChartPrepared"):
+    summary = data.get("summaryByClass", {}) or {}
+    flag = bool(cs.get("isChartPrepared"))
+    # The API's "chart prepared" flag can lag IRCTC, so berth counts are always trusted when present.
+    if not flag and t["cls"] not in summary:
         s["chart"] = False
         log(f"{label}: chart not prepared yet")
         return
+    if not flag:
+        log(f"{label}: API flag says not prepared, but berth data is present - using it")
     if not s.get("chart"):
         s["chart_seen_at"] = now.isoformat()
         log(f"{label}: chart first seen (API first chart time: {cs.get('firstChartTime')})")
     s["chart"] = True
 
-    summary = data.get("summaryByClass", {})
     if t["cls"] not in summary:
         log(f"{label}: class {t['cls']} not reported by the API (got {sorted(summary)})")
         return
     vacant = summary[t["cls"]]
-    log(f"{label}: {t['cls']} vacant = {vacant}")
+    ct = str(cs.get("currentChartTime") or "")[11:16]
+    log(f"{label}: {t['cls']} vacant = {vacant}" + (f" (data as of {ct})" if ct else "") + (" [cached]" if data.get("_cached") else ""))
 
     if vacant >= MIN_BERTHS:
         n = s.get("alerts", 0)
